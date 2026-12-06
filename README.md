@@ -11,25 +11,29 @@ You command the survey vessel **SSV Farlight** on a 60-sol expedition across the
 ## How to play
 
 - **Star chart (Tab):** click a system to warp there. Warps cost fuel and one sol.
-- **Flight:** W / arrows thrust, A / D steer, S brakes. Fly close to a planet and press **E** to survey its sites, **F** to land the rover. **R** refines 5 helium-3 into 25 fuel. **D** docks at the Reach Station (Hearthgate system).
-- **Surface:** drive the rover with WASD / arrows. Collect 3 samples, dodge the red storm cells, and return to the lander before its power runs out. Craters slow you down.
-- **Station:** buy fuel and hull repairs, sell survey data, install upgrades (Engine, Deep Scanner, Cargo Bay, Shield Plating).
+- **Flight:** W / arrows thrust, A / D steer, S brakes. Fly close to a planet and press **E** to survey its sites, **F** to land the rover. **R** refines 5 helium-3 into 25 fuel — or, with no helium, emergency-synthesizes 20 fuel for 40 credits. **D** docks at the Reach Station (Hearthgate system). **Slingshot:** sweep past a planet inside its gold gravity ring, moving along the tangent, and the planet lends you speed plus 18 fuel — the dashed gold arc shows the flyby before you take it.
+- **Surface:** drive the rover with WASD / arrows. Collect 3 samples, dodge the red storm cells, and return to the lander before its power runs out. Craters slow you down. **Q** aborts the run early (samples kept, half a sol, the site stays untouched).
+- **Station:** buy fuel and hull repairs, sell survey data, alloys and crystals, install upgrades (Engine, Deep Scanner, Cargo Bay, Shield Plating). The cargo bay caps how much alloy, helium-3 and crystal you can carry.
 - **Encounters:** warps sometimes bring a solar flare, a raider, a derelict freighter or a drifting cache — each with a choice to make.
 - **M** mute · **H** help · **Esc** pause · **R** new expedition on the end screen.
 
 ## Scoring
 
-Systems charted ×100, discoveries ×50, data ×2, credits, beacon fragments ×500. The end screen shows the full expedition report.
+Systems charted ×100, discoveries ×50, data ×2, alloys ×1, crystals ×2, credits, beacon fragments ×500. The end screen shows the full expedition report.
 
 ## Files
 
 - `game/` — the playable game (static files only; `index.html` + `src/*.js`). All art is procedural canvas drawing and all sound is synthesized with WebAudio — no image or audio assets, no network requests.
+- `game/src/config.js` — tuning, names, encounter texts and the outpost logs.
 - `game/src/world.js` — galaxy generation (seeded, deterministic).
 - `game/src/sim.js` — flight physics, survey, rover, station economy, encounters, scoring.
 - `game/src/render.js` — all drawing: starfield, planets, ship, rover, HUD, discovery log.
+- `game/src/input.js` — keyboard and mouse input.
+- `game/src/audio.js` — synthesized sound effects (WebAudio).
+- `game/src/random.js` — seeded RNG and small math helpers.
 - `game/src/shots.js` — screenshot staging: drives the real simulation into each shot's state.
 - `screenshots/` — 4 real renders of the game's own code (title, flight, surface, victory).
-- `tests/game.test.mjs` — unit + playtest coverage: `node --test tests/game.test.mjs` (16 tests).
+- `tests/game.test.mjs` + `tests/render.test.mjs` — unit + playtest coverage: `node --test tests/game.test.mjs tests/render.test.mjs` (61 tests: 48 game + 13 render).
 - `main.ts` — the entrypoint: copies `game/` + `screenshots/` to `/output` and writes `dossier.json` with `buildDossier` from `vendor/makefun-game.ts` (kit copy, unchanged).
 - `shots.json` — the four screenshot definitions.
 
