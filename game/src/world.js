@@ -25,8 +25,16 @@ function makePlanet(rng, systemIndex, planetIndex) {
   const siteCount = rng.int(1, 3);
   const sites = [];
   const siteKinds = Object.keys(SITE_KINDS).filter((k) => k !== 'anomaly');
+  // One kind per planet: kinds are picked without replacement, so two
+  // sites on the same planet can never log identical survey lines
+  // ("Surveyed Derelict ship on Ash II." twice). Five kinds for at most
+  // three sites, so the pool never runs dry; the fallback only guards
+  // against a future siteCount above the kind count.
+  const usedKinds = new Set();
   for (let s = 0; s < siteCount; s++) {
-    const sk = rng.pick(siteKinds);
+    const remaining = siteKinds.filter((k) => !usedKinds.has(k));
+    const sk = rng.pick(remaining.length ? remaining : siteKinds);
+    usedKinds.add(sk);
     sites.push({
       id: `s${systemIndex}p${planetIndex}w${s}`,
       kind: sk,
@@ -79,9 +87,12 @@ function makeSystem(rng, index) {
   const planets = [];
   for (let p = 0; p < planetCount; p++) planets.push(makePlanet(rng, index, p));
   // One anomaly site hides a beacon fragment in three chosen systems.
+  // It is spliced in at a random position, not pushed last: the fragment
+  // can be the first site a survey finds, so discovering the signal
+  // changes the next move instead of adding a queue to stand in.
   if (FRAGMENT_SYSTEMS.includes(index)) {
     const host = rng.pick(planets);
-    host.sites.push({
+    host.sites.splice(rng.int(0, host.sites.length), 0, {
       id: `frag-${index}`,
       kind: 'anomaly',
       label: SITE_KINDS.anomaly.label,
@@ -118,8 +129,9 @@ function makeHiddenSystem(rng) {
     planet.res = PLANET_KINDS[planet.kind].res;
     planets.push(planet);
   }
-  // The beacon itself sits at the heart system's middle planet.
-  planets[1].sites.push({
+  // The beacon itself sits at the heart system's middle planet, at a
+  // random position in its site list like every other anomaly.
+  planets[1].sites.splice(rng.int(0, planets[1].sites.length), 0, {
     id: 'beacon',
     kind: 'anomaly',
     label: 'The Ancient Beacon',
@@ -170,6 +182,26 @@ export function generateGalaxy(seed) {
 export function warpCost(from, to) {
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   return Math.max(TUNE.warpMinFuel, Math.ceil((d / 100) * TUNE.warpFuelPerUnit));
+}
+
+// Map richness: how rewarding a system is, by chart distance from home.
+// Near systems are cheap to reach and thin; far systems cost fuel but pay
+// survey yields x1.5 (mid) or x2 (far). The route is the decision: burn
+// fuel for a rich system, or stay near and thin.
+export function richnessTier(system, galaxy) {
+  if (!system || !galaxy) return 0;
+  const home = galaxy.systems[0];
+  const d = Math.hypot(system.x - home.x, system.y - home.y);
+  if (d >= TUNE.richnessFarDist) return 2;
+  if (d >= TUNE.richnessMidDist) return 1;
+  return 0;
+}
+
+export function richnessMultiplier(system, galaxy) {
+  const tier = richnessTier(system, galaxy);
+  if (tier === 2) return TUNE.richnessFarMult;
+  if (tier === 1) return TUNE.richnessMidMult;
+  return 1;
 }
 
 // Advance planet orbits by dt seconds (mutates positions in place).

@@ -2,9 +2,10 @@
 // Also honours ?shot=<name>&seed=<n> for screenshot staging.
 import { GAME, TUNE } from './config.js';
 import {
-  createGame, addLog, toast, startWarp, finishWarp, surveySite, refineFuel,
-  startSurface, updateSurface, updateFlight, nearestPlanetInRange,
-  buyAtStation, applyEventChoice, checkEnd, endGame, damageHull,
+  createGame, addLog, pushNotice, startWarp, finishWarp, surveySite, refineFuel,
+  startSurface, abortSurface, updateSurface, updateFlight, nearestPlanetInRange,
+  buyAtStation, applyEventChoice, checkExpeditionEnd, endGame, damageHull,
+  refreshStranded,
 } from './sim.js';
 import { render } from './render.js';
 import { createInput, attachInput, wasPressed, consumeClick, endFrame } from './input.js';
@@ -94,8 +95,8 @@ function handleZone(id, data) {
   }
   if (id.startsWith('buy:')) {
     const r = buyAtStation(game, id.slice(4));
-    if (r.ok) { playPickup(audio); toast(game, r.text); }
-    else toast(game, r.why);
+    if (r.ok) { playPickup(audio); pushNotice(game, r.text); }
+    else pushNotice(game, r.why);
     return;
   }
   if (id.startsWith('event:')) {
@@ -108,7 +109,7 @@ function globalKeys() {
   if (wasPressed(input, 'KeyM')) {
     game.muted = !game.muted;
     setMuted(audio, game.muted);
-    toast(game, game.muted ? 'Sound off.' : 'Sound on.');
+    pushNotice(game, game.muted ? 'Sound off.' : 'Sound on.');
   }
   if (wasPressed(input, 'KeyH')) game.showHelp = !game.showHelp;
   if (wasPressed(input, 'Escape')) {
@@ -127,7 +128,12 @@ function globalKeys() {
   }
   if (wasPressed(input, 'KeyR')) {
     if (game.mode === 'over' || game.mode === 'win') newGame();
-    else if (game.mode === 'flight') refineFuel(game);
+    else if (game.mode === 'flight') {
+      // Refine helium-3, or — with no helium — emergency synthesis for
+      // 40 credits. A failed refine now says why instead of staying silent.
+      const r = refineFuel(game);
+      if (!r.ok) pushNotice(game, r.why);
+    }
   }
 }
 
@@ -143,33 +149,54 @@ function modeKeys(dt) {
       if (planet) {
         const r = surveySite(game, planet);
         if (r.ok) playSurvey(audio);
-        else toast(game, r.why);
+        else pushNotice(game, r.why);
       } else {
-        toast(game, 'No planet in scan range. Fly closer.');
+        pushNotice(game, 'No planet in scan range. Fly closer.');
       }
     }
     if (wasPressed(input, 'KeyF')) {
       const planet = nearestPlanetInRange(game);
+      game.landingTarget = planet ? planet.name : null;
       if (planet) {
         const r = startSurface(game, planet);
         if (r.ok) playLand(audio);
-        else toast(game, r.why);
+        else pushNotice(game, r.why);
       } else {
-        toast(game, 'No planet in range to land on.');
+        pushNotice(game, 'No planet in range to land on.');
       }
+    }
+  } else if (game.mode === 'surface') {
+    // Q aborts the surface run early: samples kept, half a sol, no beacon.
+    if (wasPressed(input, 'KeyQ')) abortSurface(game);
+  } else if (game.mode === 'event') {
+    // Encounters answer to 1 / 2 as well as to clicks — the only
+    // mouse-only interaction in the game otherwise. A disabled choice
+    // refuses itself inside applyEventChoice, so the keys cannot force it.
+    const choices = game.event ? game.event.def.choices : [];
+    if ((wasPressed(input, 'Digit1') || wasPressed(input, 'Numpad1')) && choices[0]) {
+      applyEventChoice(game, choices[0].effect);
+    }
+    if ((wasPressed(input, 'Digit2') || wasPressed(input, 'Numpad2')) && choices[1]) {
+      applyEventChoice(game, choices[1].effect);
     }
   }
 }
 
-function frame(now) {
+function gameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  // Toasts tick down in every mode (chart, station, pause included), so a
+  // message can never stick on screen forever; the stranded flag is
+  // recomputed every frame for the same reason.
+  if (game.messageT > 0) game.messageT -= dt;
+  refreshStranded(game);
   globalKeys();
   modeKeys(dt);
   handleZones();
   // A warp counts down in chart and flight alike: starting one from the
-  // chart must still arrive (finishWarp switches to flight).
-  if (game.warpAnim > 0) {
+  // chart must still arrive (finishWarp switches to flight). It does NOT
+  // count down while paused — Esc has to mean something.
+  if (game.warpAnim > 0 && game.mode !== 'pause') {
     game.warpAnim -= dt;
     if (game.warpAnim <= 0) {
       const ev = finishWarp(game);
@@ -205,7 +232,7 @@ function frame(now) {
   };
   setStatus(modeText[game.mode] || '');
   endFrame(input);
-  requestAnimationFrame(frame);
+  requestAnimationFrame(gameLoop);
 }
 
-requestAnimationFrame(frame);
+requestAnimationFrame(gameLoop);
